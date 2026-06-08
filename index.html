@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-slate-900 text-slate-100">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Image Classifier - Teachable Machine Demo</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- TensorFlow.js and Teachable Machine Libraries -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+    
+    <style>
+        /* Smooth transitions */
+        .transition-all-300 {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        /* Custom scrollbar for a cleaner dark UI */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1e293b;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+    </style>
+</head>
+<body class="h-full flex flex-col justify-between font-sans antialiased selection:bg-indigo-500 selection:text-white">
+
+    <!-- Header Section -->
+    <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur-md sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="bg-gradient-to-tr from-indigo-500 to-violet-500 p-2 rounded-xl text-white shadow-lg shadow-indigo-500/20">
+                    <i class="fa-solid fa-brain text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold tracking-tight bg-gradient-to-r from-white via-slate-200 to-slate-400 bg-clip-text text-transparent">
+                        VisionAI
+                    </h1>
+                    <p class="text-xs text-indigo-400 font-medium">Teachable Machine Demo</p>
+                </div>
+            </div>
+            
+            <!-- Connection & Status Badge -->
+            <div id="status-badge" class="flex items-center space-x-2 bg-amber-500/10 border border-amber-500/20 px-3 py-1.5 rounded-full text-xs font-semibold text-amber-400 transition-all-300">
+                <span class="relative flex h-2 w-2">
+                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                    <span class="relative inline-flex rounded-full h-2 w-2 bg-amber-500" id="status-dot"></span>
+                </span>
+                <span id="status-text">Model Loading...</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Grid -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col lg:flex-row gap-8">
+        
+        <!-- Left Side: Source Options & Upload/Live Cam -->
+        <div class="w-full lg:w-1/2 flex flex-col gap-6">
+            
+            <!-- Tab Controls -->
+            <div class="bg-slate-800/50 p-1.5 rounded-2xl flex border border-slate-700/50">
+                <button id="tab-upload" onclick="switchTab('upload')" class="flex-1 py-3 px-4 rounded-xl text-sm font-semibold transition-all-300 flex items-center justify-center space-x-2 bg-indigo-600 text-white shadow-lg shadow-indigo-600/10">
+                    <i class="fa-solid fa-cloud-arrow-up"></i>
+                    <span>Image Upload</span>
+                </button>
+                <button id="tab-webcam" onclick="switchTab('webcam')" class="flex-1 py-3 px-4 rounded-xl text-sm font-semibold transition-all-300 text-slate-400 hover:text-slate-200 flex items-center justify-center space-x-2">
+                    <i class="fa-solid fa-video"></i>
+                    <span>Live Webcam</span>
+                </button>
+            </div>
+
+            <!-- Upload Container View -->
+            <div id="view-upload" class="flex-1 flex flex-col bg-slate-800/30 rounded-3xl border border-slate-800 p-6 shadow-xl relative min-h-[350px] transition-all-300">
+                <!-- Drag and Drop Area -->
+                <div id="drop-zone" class="flex-1 border-2 border-dashed border-slate-700 rounded-2xl hover:border-indigo-500/50 transition-colors duration-300 flex flex-col items-center justify-center p-6 text-center group cursor-pointer relative overflow-hidden">
+                    <input type="file" id="file-input" accept="image/*" class="absolute inset-0 opacity-0 cursor-pointer z-10" />
+                    
+                    <div id="upload-prompt" class="space-y-4 group-hover:scale-105 transition-transform duration-300">
+                        <div class="mx-auto w-16 h-16 rounded-2xl bg-slate-800 flex items-center justify-center text-slate-400 group-hover:text-indigo-400 group-hover:bg-slate-700/50 transition-all-300">
+                            <i class="fa-solid fa-images text-2xl"></i>
+                        </div>
+                        <div>
+                            <p class="text-sm font-semibold text-slate-200">
+                                Drag & drop image here, or <span class="text-indigo-400 underline decoration-indigo-400/30 group-hover:decoration-indigo-400">browse</span>
+                            </p>
+                            <p class="text-xs text-slate-500 mt-1">Supports PNG, JPG, JPEG or WEBP files</p>
+                        </div>
+                    </div>
+
+                    <!-- Image Preview Element -->
+                    <div id="preview-container" class="hidden absolute inset-0 bg-slate-900 flex items-center justify-center z-0 p-2">
+                        <img id="image-preview" src="#" alt="Uploaded Preview" class="max-w-full max-h-full object-contain rounded-lg shadow-2xl" />
+                        <!-- Remove button -->
+                        <button onclick="clearImage(event)" class="absolute top-4 right-4 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 p-2.5 rounded-xl transition-colors duration-200 z-20" title="Remove image">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Webcam Container View -->
+            <div id="view-webcam" class="hidden flex-1 flex flex-col bg-slate-800/30 rounded-3xl border border-slate-800 p-6 shadow-xl relative min-h-[350px]">
+                <div class="flex-1 flex flex-col items-center justify-center bg-slate-950 rounded-2xl overflow-hidden relative border border-slate-800 min-h-[250px]">
+                    <!-- Placeholder when webcam is inactive -->
+                    <div id="webcam-placeholder" class="absolute inset-0 flex flex-col items-center justify-center text-center p-6 space-y-4 z-10 bg-slate-950">
+                        <div class="w-16 h-16 rounded-full bg-slate-800 flex items-center justify-center text-slate-500">
+                            <i class="fa-solid fa-video-slash text-xl"></i>
+                        </div>
+                        <div>
+                            <p class="text-sm font-semibold text-slate-300">Webcam Feed Inactive</p>
+                            <p class="text-xs text-slate-500 mt-1">Click the start button below to initiate camera capture</p>
+                        </div>
+                        <button onclick="startWebcam()" id="btn-start-webcam" disabled class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:hover:bg-indigo-600 text-white font-medium rounded-xl text-sm transition-all shadow-lg shadow-indigo-600/20 flex items-center space-x-2">
+                            <i class="fa-solid fa-power-off"></i>
+                            <span>Activate Camera</span>
+                        </button>
+                    </div>
+                    
+                    <!-- Webcam Live Canvas -->
+                    <div id="webcam-container" class="w-full h-full flex items-center justify-center [&>canvas]:max-w-full [&>canvas]:rounded-2xl [&>canvas]:shadow-2xl"></div>
+                </div>
+                
+                <!-- Stop Webcam Control -->
+                <div id="webcam-active-controls" class="hidden mt-4 flex justify-end">
+                    <button onclick="stopWebcam()" class="px-4 py-2 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 font-medium rounded-xl text-xs transition-colors flex items-center space-x-1.5">
+                        <i class="fa-solid fa-video-slash"></i>
+                        <span>Deactivate Camera</span>
+                    </button>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Right Side: Classification Results -->
+        <div class="w-full lg:w-1/2 flex flex-col">
+            <div class="bg-slate-800/30 border border-slate-800 rounded-3xl p-6 shadow-xl flex-1 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-6 pb-4 border-b border-slate-800/80">
+                        <h2 class="text-lg font-bold text-slate-100 flex items-center space-x-2">
+                            <i class="fa-solid fa-chart-simple text-indigo-400"></i>
+                            <span>Classification Results</span>
+                        </h2>
+                        <span class="text-xs text-slate-400">Top-5 predictions</span>
+                    </div>
+
+                    <!-- Placeholder/State Cards -->
+                    <div id="results-placeholder" class="py-16 text-center space-y-3">
+                        <div class="text-slate-600 text-4xl">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i>
+                        </div>
+                        <p class="text-sm text-slate-400">Select an image or activate the webcam to run AI classification</p>
+                    </div>
+
+                    <div id="results-loading" class="hidden py-16 text-center space-y-4">
+                        <div class="inline-block animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-indigo-500"></div>
+                        <p class="text-sm text-slate-400">Running inference locally...</p>
+                    </div>
+
+                    <!-- Prediction Results Stack -->
+                    <div id="results-list" class="hidden space-y-4">
+                        <!-- Top Class / Winner Card -->
+                        <div id="top-prediction-card" class="bg-indigo-500/10 border border-indigo-500/20 rounded-2xl p-5 mb-6 relative overflow-hidden">
+                            <div class="absolute right-4 top-4 text-indigo-400/20 text-7xl font-bold select-none pointer-events-none">#1</div>
+                            <div class="relative z-10">
+                                <span class="text-xs font-semibold uppercase tracking-wider text-indigo-400">Top Match</span>
+                                <h3 id="top-class-name" class="text-2xl font-black text-white mt-1 break-words">Prediction</h3>
+                                <div class="flex items-center mt-3 space-x-3">
+                                    <span id="top-confidence" class="text-3xl font-extrabold text-indigo-300">0.0%</span>
+                                    <span class="text-xs text-slate-400">match confidence</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Secondary Results Stack -->
+                        <div class="space-y-3" id="class-bars-container">
+                            <!-- Injected dynamically via JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Info footer -->
+                <div class="mt-8 pt-4 border-t border-slate-800/80 text-xs text-slate-500 flex items-center justify-between">
+                    <span>Model URL: <a href="https://teachablemachine.withgoogle.com/models/HKJmd8SoX/" target="_blank" rel="noopener noreferrer" class="text-indigo-400 hover:underline">HKJmd8SoX</a></span>
+                    <span class="flex items-center space-x-1">
+                        <i class="fa-solid fa-bolt text-indigo-400"></i>
+                        <span>100% On-device GPU/CPU</span>
+                    </span>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- App-wide System notifications/Modal Container -->
+    <div id="error-modal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 items-center justify-center p-4">
+        <div class="bg-slate-900 border border-red-500/20 rounded-3xl p-6 max-w-md w-full shadow-2xl relative">
+            <div class="w-12 h-12 bg-red-500/10 text-red-500 rounded-2xl flex items-center justify-center text-xl mb-4">
+                <i class="fa-solid fa-circle-exclamation"></i>
+            </div>
+            <h3 class="text-lg font-bold text-slate-100">Operation Error</h3>
+            <p id="error-modal-message" class="text-sm text-slate-400 mt-2">An error occurred while loading or handling the classification process.</p>
+            <div class="mt-6 flex justify-end">
+                <button onclick="closeErrorModal()" class="px-5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold rounded-xl transition-all-300">
+                    Dismiss
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="border-t border-slate-800/60 bg-slate-950/40 py-4 text-center">
+        <p class="text-xs text-slate-500">
+            Powered by TensorFlow.js & Teachable Machine • Created with Gemini Canvas
+        </p>
+    </footer>
+
+    <!-- Image Classifier Logic -->
+    <script type="text/javascript">
+        const MODEL_URL = "https://teachablemachine.withgoogle.com/models/HKJmd8SoX/";
+        let model, webcam, maxPredictions;
+        let isModelLoaded = false;
+        let activeTab = 'upload';
+        let webcamRunning = false;
+        let predictionLoopId = null;
+
+        // Auto-load model when DOM resources are ready
+        window.addEventListener('DOMContentLoaded', async () => {
+            await loadModel();
+        });
+
+        // Initialize and load Teachable Machine Image Model
+        async function loadModel() {
+            updateStatus('loading', 'Loading Model...');
+            try {
+                const modelURL = MODEL_URL + "model.json";
+                const metadataURL = MODEL_URL + "metadata.json";
+                
+                // Using global tmImage loaded via standard TM cdn
+                model = await tmImage.load(modelURL, metadataURL);
+                maxPredictions = model.getTotalClasses();
+                isModelLoaded = true;
+                
+                updateStatus('ready', 'Model Ready');
+                enableControls();
+            } catch (error) {
+                console.error("Failed to load model:", error);
+                updateStatus('error', 'Failed to load model');
+                showError("The model assets failed to load from Teachable Machine. Please check your internet connection and refresh the browser.");
+            }
+        }
+
+        // Setup and enable controls once loaded
+        function enableControls() {
+            document.getElementById('btn-start-webcam').removeAttribute('disabled');
+        }
+
+        // Update UI status badges
+        function updateStatus(state, text) {
+            const badge = document.getElementById('status-badge');
+            const dot = document.getElementById('status-dot');
+            const textEl = document.getElementById('status-text');
+
+            // Reset classes
+            badge.className = "flex items-center space-x-2 px-3 py-1.5 rounded-full text-xs font-semibold transition-all-300 ";
+            dot.className = "relative inline-flex rounded-full h-2 w-2 ";
+
+            if (state === 'loading') {
+                badge.classList.add('bg-amber-500/10', 'border', 'border-amber-500/20', 'text-amber-400');
+                dot.classList.add('bg-amber-500');
+            } else if (state === 'ready') {
+                badge.classList.add('bg-emerald-500/10', 'border', 'border-emerald-500/20', 'text-emerald-400');
+                dot.classList.add('bg-emerald-500');
+            } else {
+                badge.classList.add('bg-red-500/10', 'border', 'border-red-500/20', 'text-red-400');
+                dot.classList.add('bg-red-500');
+            }
+            textEl.textContent = text;
+        }
+
+        // Tab Switching Setup (Upload vs Webcam)
+        function switchTab(tab) {
+            if (activeTab === tab) return;
+            activeTab = tab;
+
+            const tabUpload = document.getElementById('tab-upload');
+            const tabWebcam = document.getElementById('tab-webcam');
+            const viewUpload = document.getElementById('view-upload');
+            const viewWebcam = document.getElementById('view-webcam');
+
+            if (tab === 'upload') {
+                // Style Active Tab
+                tabUpload.className = "flex-1 py-3 px-4 rounded-xl text-sm font-semibold transition-all-300 flex items-center justify-center space-x-2 bg-indigo-600 text-white shadow-lg shadow-indigo-600/10";
+                tabWebcam.className = "flex-1 py-3 px-4 rounded-xl text-sm font-semibold transition-all-300 text-slate-400 hover:text-slate-200 flex items-center justify-center space-x-2";
+                
+                viewUpload.classList.remove('hidden');
+                viewWebcam.classList.add('hidden');
+                
+                // Stop camera loop
+                if (webcamRunning) {
+                    stopWebcam();
+                }
+                clearPredictions();
+                // Trigger preview analysis if image already exists
+                const previewImg = document.getElementById('image-preview');
+                if (previewImg.src && previewImg.src !== window.location.href && !document.getElementById('preview-container').classList.contains('hidden')) {
+                    predictImage(previewImg);
+                }
+            } else {
+                // Style Active Tab
+                tabWebcam.className = "flex-1 py-3 px-4 rounded-xl text-sm font-semibold transition-all-300 flex items-center justify-center space-x-2 bg-indigo-600 text-white shadow-lg shadow-indigo-600/10";
+                tabUpload.className = "flex-1 py-3 px-4 rounded-xl text-sm font-semibold transition-all-300 text-slate-400 hover:text-slate-200 flex items-center justify-center space-x-2";
+                
+                viewWebcam.classList.remove('hidden');
+                viewUpload.classList.add('hidden');
+                
+                clearPredictions();
+            }
+        }
+
+        // Drag and Drop Handling
+        const dropZone = document.getElementById('drop-zone');
+        const fileInput = document.getElementById('file-input');
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                dropZone.classList.add('border-indigo-500', 'bg-indigo-500/5');
+            }, false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('border-indigo-500', 'bg-indigo-500/5');
+            }, false);
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            const dt = e.dataTransfer;
+            const files = dt.files;
+            if (files.length > 0) {
+                handleUploadedFile(files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleUploadedFile(e.target.files[0]);
+            }
+        });
+
+        // Parse and process upload file
+        function handleUploadedFile(file) {
+            if (!file.type.startsWith('image/')) {
+                showError("The file dropped is not a valid image. Please drop standard image file formats (PNG, JPG, WEBP).");
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const img = document.getElementById('image-preview');
+                img.onload = () => {
+                    // Trigger classification as soon as image element renders completely
+                    predictImage(img);
+                };
+                img.src = event.target.result;
+                document.getElementById('preview-container').classList.remove('hidden');
+                document.getElementById('upload-prompt').classList.add('hidden');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // Run Image Classification via loaded model
+        async function predictImage(imgElement) {
+            if (!isModelLoaded) {
+                showError("The Neural Network model is still loading. Please try again in a moment.");
+                return;
+            }
+
+            showResultsLoading();
+
+            try {
+                // Pass loaded img element directly into TM predict API
+                const predictions = await model.predict(imgElement);
+                displayPredictions(predictions);
+            } catch (error) {
+                console.error("Inference Error:", error);
+                showError("A local runtime error occurred during image classification. Confirm your image source details.");
+                clearPredictions();
+            }
+        }
+
+        // Initialize Webcam Hook
+        async function startWebcam() {
+            if (!isModelLoaded) {
+                showError("Model hasn't finished initial setup yet. Wait for Model Ready indicator.");
+                return;
+            }
+
+            try {
+                document.getElementById('btn-start-webcam').innerHTML = '<i class="fa-solid fa-spinner animate-spin"></i> <span>Initializing...</span>';
+                
+                const flip = true; 
+                webcam = new tmImage.Webcam(400, 400, flip); // Set up video element
+                await webcam.setup(); // Request permissions
+                await webcam.play();
+                
+                // Mount webcam canvas
+                const container = document.getElementById('webcam-container');
+                container.innerHTML = '';
+                container.appendChild(webcam.canvas);
+                
+                // Hide setup splash card
+                document.getElementById('webcam-placeholder').classList.add('hidden');
+                document.getElementById('webcam-active-controls').classList.remove('hidden');
+                
+                webcamRunning = true;
+                
+                // Direct container visibility triggers
+                showResultsList();
+                runWebcamLoop();
+            } catch (error) {
+                console.error("Webcam startup error:", error);
+                document.getElementById('btn-start-webcam').innerHTML = '<i class="fa-solid fa-power-off"></i> <span>Activate Camera</span>';
+                showError("Webcam permission denied or camera device in use. Please check browser privacy/permission options.");
+            }
+        }
+
+        // Active Webcam Loop
+        async function runWebcamLoop() {
+            if (!webcamRunning) return;
+            
+            try {
+                webcam.update(); // Update webcam frame
+                const predictions = await model.predict(webcam.canvas);
+                displayPredictions(predictions);
+                predictionLoopId = window.requestAnimationFrame(runWebcamLoop);
+            } catch (err) {
+                console.error("Error in live inference stream loop:", err);
+                stopWebcam();
+            }
+        }
+
+        // Terminate webcam feed safely
+        function stopWebcam() {
+            webcamRunning = false;
+            if (predictionLoopId) {
+                window.cancelAnimationFrame(predictionLoopId);
+                predictionLoopId = null;
+            }
+            if (webcam) {
+                webcam.stop();
+            }
+            
+            // Clean up UI element
+            document.getElementById('webcam-container').innerHTML = '';
+            document.getElementById('webcam-placeholder').classList.remove('hidden');
+            document.getElementById('webcam-active-controls').classList.add('hidden');
+            document.getElementById('btn-start-webcam').innerHTML = '<i class="fa-solid fa-power-off"></i> <span>Activate Camera</span>';
+            
+            clearPredictions();
+        }
+
+        // Sort, crop to top 5 and inject prediction elements
+        function displayPredictions(predictions) {
+            // Sort high to low confidence
+            const sorted = [...predictions].sort((a, b) => b.probability - a.probability);
+            
+            // Render winner class (Top-1 prediction)
+            const topPrediction = sorted[0];
+            const topConfidencePercent = (topPrediction.probability * 100).toFixed(1);
+            
+            document.getElementById('top-class-name').textContent = topPrediction.className;
+            document.getElementById('top-confidence').textContent = `${topConfidencePercent}%`;
+
+            // Render class indicators list - showing only top 5 classes
+            const maxDisplayLength = Math.min(5, sorted.length);
+            const container = document.getElementById('class-bars-container');
+            container.innerHTML = '';
+
+            for (let i = 0; i < maxDisplayLength; i++) {
+                const item = sorted[i];
+                const pct = (item.probability * 100).toFixed(1);
+                
+                // Color configuration: Top element has distinct theme coloring
+                const isWinner = (i === 0);
+                const barColor = isWinner ? 'bg-gradient-to-r from-indigo-500 to-violet-500' : 'bg-slate-600';
+                const labelColor = isWinner ? 'text-indigo-300 font-bold' : 'text-slate-300';
+                
+                const itemHtml = `
+                    <div class="space-y-1">
+                        <div class="flex justify-between text-xs font-semibold">
+                            <span class="${labelColor} break-all pr-2">${item.className}</span>
+                            <span class="text-slate-400 font-mono">${pct}%</span>
+                        </div>
+                        <div class="w-full bg-slate-800 rounded-full h-2.5 overflow-hidden border border-slate-700/50">
+                            <div class="${barColor} h-2.5 rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+                        </div>
+                    </div>
+                `;
+                container.insertAdjacentHTML('beforeend', itemHtml);
+            }
+
+            showResultsList();
+        }
+
+        // Clear predictions outputs
+        function clearPredictions() {
+            document.getElementById('results-placeholder').classList.remove('hidden');
+            document.getElementById('results-loading').classList.add('hidden');
+            document.getElementById('results-list').classList.add('hidden');
+        }
+
+        function showResultsLoading() {
+            document.getElementById('results-placeholder').classList.add('hidden');
+            document.getElementById('results-loading').classList.remove('hidden');
+            document.getElementById('results-list').classList.add('hidden');
+        }
+
+        function showResultsList() {
+            document.getElementById('results-placeholder').classList.add('hidden');
+            document.getElementById('results-loading').classList.add('hidden');
+            document.getElementById('results-list').classList.remove('hidden');
+        }
+
+        // Clear Upload Image
+        function clearImage(event) {
+            if (event) {
+                event.stopPropagation();
+                event.preventDefault();
+            }
+            
+            document.getElementById('file-input').value = '';
+            document.getElementById('image-preview').removeAttribute('src');
+            document.getElementById('preview-container').classList.add('hidden');
+            document.getElementById('upload-prompt').classList.remove('hidden');
+            
+            clearPredictions();
+        }
+
+        // Custom Error Message Modal Controllers
+        function showError(msg) {
+            document.getElementById('error-modal-message').textContent = msg;
+            const modal = document.getElementById('error-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeErrorModal() {
+            const modal = document.getElementById('error-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+    </script>
+</body>
+</html>
